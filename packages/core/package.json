@@ -1,0 +1,16 @@
+{
+  "name": "@ysb/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Server-side business logic shared by the YSB website and admin apps: MongoDB, auth, RBAC, services, CMS.",
+  "peerDependencies": {
+    "@node-rs/argon2": "*",
+    "aws4fetch": "*",
+    "markdown-it": "*",
+    "mongodb": "*",
+    "qrcode": "*",
+    "server-only": "*",
+    "zod": "*",
+    "@ysb/shared": "*"
+  }
+}

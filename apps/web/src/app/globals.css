@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "../../../../packages/ui/src/theme.css";
+
+/* Class names used inside shared packages */
+@source "../../../../packages/ui/src";

@@ -1,0 +1,32 @@
+{
+  "name": "youth-startup-bangladesh",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Youth Startup Bangladesh: website and API (apps/web), Admin Panel and CMS (apps/admin), shared packages, Expo mobile app",
+  "scripts": {
+    "dev": "npm run dev -w apps/web",
+    "dev:admin": "npm run dev -w apps/admin",
+    "build": "npm run build -w apps/web && npm run build -w apps/admin",
+    "build:web": "npm run build -w apps/web",
+    "build:admin": "npm run build -w apps/admin",
+    "start": "npm run start -w apps/web",
+    "start:admin": "npm run start -w apps/admin",
+    "typecheck": "npm run lint -w apps/web && npm run lint -w apps/admin && npm --prefix apps/mobile run typecheck",
+    "mobile": "npm --prefix apps/mobile run start",
+    "test": "npm test -w apps/web",
+    "test:integration": "npm run test:integration -w apps/web",
+    "db:setup": "npm run db:setup -w apps/web",
+    "db:seed": "npm run db:seed -w apps/web",
+    "build:single": "npm run build:single -w apps/web",
+    "db:migrate": "npm run db:migrate -w apps/web",
+    "db:local": "node scripts/dev-mongo.mjs"
+  },
+  "workspaces": [
+    "apps/web",
+    "apps/admin",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "mongodb-memory-server": "^12.0.0"
+  }
+}

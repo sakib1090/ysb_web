@@ -1,0 +1,179 @@
+/* YSB design tokens, base styles, utilities and motion — shared by apps/web and apps/admin. */
+
+/* Tokens mirror packages/shared/src/tokens.ts */
+@theme {
+  --font-sans: "Inter Variable", "Inter", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-bn: "Hind Siliguri", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #f0fdf4;
+  --color-brand-100: #dcfce7;
+  --color-brand-200: #bbf7d0;
+  --color-brand-300: #86efac;
+  --color-brand-500: #22a355;
+  --color-brand-600: #15803d;
+  --color-brand-700: #166534;
+  --color-brand-800: #14532d;
+  --color-brand-900: #0b3a1f;
+
+  --color-navy: #101828;
+  --color-ink-900: #101828;
+  --color-ink-700: #344054;
+  --color-ink-500: #64748b;
+  --color-ink-400: #94a3b8;
+  --color-ink-300: #cbd5e1;
+  --color-ink-200: #e2e8f0;
+  --color-ink-100: #f1f5f9;
+  --color-ink-50: #f8fafc;
+
+  --color-signal: #e0322f;
+
+  --radius-card: 14px;
+
+  /* Motion: one easing curve, three durations (docs/DESIGN_SYSTEM.md → Motion) */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+  --duration-slow: 320ms;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-lift: 0 10px 28px -10px rgba(16, 24, 40, 0.14), 0 2px 6px rgba(16, 24, 40, 0.04);
+  --shadow-pop: 0 24px 48px -12px rgba(16, 24, 40, 0.22);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-ink-50 text-ink-900;
+    font-feature-settings: "cv11", "ss01";
+  }
+  html[lang="bn"] body {
+    font-family: var(--font-bn);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  /* Prevent implicit auto grid tracks from overflowing on small screens */
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  ::selection {
+    background: var(--color-brand-200);
+  }
+}
+
+@utility container-page {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 1240px;
+  padding-inline: 1.25rem;
+  @media (width >= 768px) {
+    padding-inline: 2rem;
+  }
+}
+
+@utility eyebrow {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-brand-700);
+}
+
+@utility text-balance {
+  text-wrap: balance;
+}
+
+/* Delta texture: thin river lines, used as a quiet brand motif */
+@utility delta-bg {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300' viewBox='0 0 600 300' fill='none' stroke='%2386efac' stroke-opacity='.16' stroke-width='1'%3E%3Cpath d='M0 40 C120 10 180 90 300 60 S480 20 600 40'/%3E%3Cpath d='M0 90 C140 60 200 140 320 110 S500 70 600 90'/%3E%3Cpath d='M0 140 C110 120 220 190 330 160 S470 120 600 140'/%3E%3Cpath d='M0 190 C150 170 230 240 350 210 S520 170 600 190'/%3E%3Cpath d='M0 240 C130 220 240 290 360 260 S500 230 600 240'/%3E%3C/svg%3E");
+  background-size: 600px 300px;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes check-draw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+.animate-toast { animation: toast-in var(--duration-base) var(--ease-standard); }
+.animate-fade { animation: fade-in var(--duration-fast) var(--ease-standard); }
+.animate-pop { animation: pop-in 180ms var(--ease-standard); }
+/* A section or card appearing in place (forms switching step, alerts, gates). */
+.animate-rise { animation: rise var(--duration-base) var(--ease-standard) both; }
+/* Route change: every page under a template.tsx fades up once. */
+.animate-page { animation: page-in 200ms var(--ease-standard) both; }
+
+/* Lists whose items appear or re-sort (directories after a filter change): new items rise in, staggered 40 ms. */
+.stagger > * { animation: rise 280ms var(--ease-standard) both; }
+.stagger > *:nth-child(2) { animation-delay: 40ms; }
+.stagger > *:nth-child(3) { animation-delay: 80ms; }
+.stagger > *:nth-child(4) { animation-delay: 120ms; }
+.stagger > *:nth-child(5) { animation-delay: 160ms; }
+.stagger > *:nth-child(6) { animation-delay: 200ms; }
+.stagger > *:nth-child(7) { animation-delay: 240ms; }
+.stagger > *:nth-child(n + 8) { animation-delay: 280ms; }
+
+/* Scroll reveal (components/ui/motion.tsx → <Reveal>): only elements below the fold are hidden, once. */
+.reveal-pending { opacity: 0; transform: translateY(12px); }
+.reveal-in {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--duration-slow) var(--ease-standard), transform var(--duration-slow) var(--ease-standard);
+  transition-delay: calc(var(--reveal-i, 0) * 40ms);
+}
+
+/* Success tick drawn once after a submission. */
+.check-draw path { stroke-dasharray: 24; animation: check-draw 360ms var(--ease-standard) 60ms both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* CMS rich text (Markdown rendered with raw HTML disabled). */
+.prose-ysb { color: var(--color-ink-700); font-size: 16px; line-height: 1.7; }
+.prose-ysb > * + * { margin-top: 1em; }
+.prose-ysb h1, .prose-ysb h2, .prose-ysb h3 { color: var(--color-ink-900); font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
+.prose-ysb h1 { font-size: 1.875rem; }
+.prose-ysb h2 { font-size: 1.5rem; margin-top: 1.6em; }
+.prose-ysb h3 { font-size: 1.2rem; margin-top: 1.4em; }
+.prose-ysb a { color: var(--color-brand-700); text-decoration: underline; text-underline-offset: 2px; }
+.prose-ysb a:hover { color: var(--color-brand-800); }
+.prose-ysb ul { list-style: disc; padding-left: 1.4em; }
+.prose-ysb ol { list-style: decimal; padding-left: 1.4em; }
+.prose-ysb li + li { margin-top: 0.35em; }
+.prose-ysb blockquote { border-left: 3px solid var(--color-brand-300); padding-left: 1em; color: var(--color-ink-500); }
+.prose-ysb img { border-radius: 12px; border: 1px solid var(--color-ink-200); max-width: 100%; height: auto; }
+.prose-ysb hr { border-color: var(--color-ink-200); margin: 2em 0; }
+.prose-ysb code { background: var(--color-ink-100); border-radius: 4px; padding: 0.1em 0.35em; font-size: 0.9em; }
+.prose-ysb strong { color: var(--color-ink-900); font-weight: 600; }
+.prose-ysb-tight { font-size: inherit; line-height: inherit; }
+.prose-ysb-tight > * + * { margin-top: 0.5em; }
+
+@keyframes slide-in { from { transform: translateX(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.animate-slide-in { animation: slide-in var(--duration-base) var(--ease-standard) both; }
+@media (prefers-reduced-motion: reduce) { .animate-slide-in { animation: none; } }

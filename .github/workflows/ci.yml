@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    # Website, API and Admin Panel share one npm workspace (root package-lock.json).
+    runs-on: ubuntu-latest
+    env:
+      # Repository secret: an Atlas TEST cluster user allowed to create/drop ysb_test_* databases.
+      TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Dependency audit (fails on high/critical)
+        run: npm audit --audit-level=high --omit=dev
+      - name: Typecheck website and Admin Panel
+        run: npm run lint -w apps/web && npm run lint -w apps/admin
+      - name: Unit tests
+        run: npm test -w apps/web
+      - name: Integration tests (MongoDB, includes the CMS and Admin Panel sessions)
+        if: env.TEST_DATABASE_URL != ''
+        run: DATABASE_URL="$TEST_DATABASE_URL" npm run test:integration -w apps/web
+      - name: Build website
+        env:
+          APP_ENV: production
+        run: npm run build -w apps/web
+      - name: Build Admin Panel
+        env:
+          APP_ENV: production
+        run: npm run build -w apps/admin
+      - name: Offline demo build
+        run: npm run build:single -w apps/web
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high --omit=dev
+      - run: npm run typecheck

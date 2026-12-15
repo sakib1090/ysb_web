@@ -1,0 +1,844 @@
+// Youth Startup Bangladesh — TARGET schema for the production backend (Phase 2).
+// The current prototype does NOT use this yet: it runs on typed demo data in packages/shared.
+// Shapes intentionally match packages/shared/src/types.ts so UI code ports over with minimal change.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql" // connection URL is configured in prisma.config.ts (Prisma 7)
+}
+
+// ───────────── Enums
+enum RoleKey {
+  STUDENT
+  FOUNDER
+  COFOUNDER
+  MENTOR
+  INVESTOR
+  CAMPUS_AMBASSADOR
+  CLUB_EXECUTIVE
+  FACULTY_ADVISOR
+  DISTRICT_COORDINATOR
+  DIVISIONAL_COORDINATOR
+  NATIONAL_ADMIN
+  SUPER_ADMIN
+}
+
+enum VerificationStatus {
+  NOT_SUBMITTED
+  PENDING
+  UNDER_REVIEW
+  VERIFIED
+  REJECTED
+  MORE_INFO_REQUIRED
+}
+
+enum VerificationType {
+  FOUNDER_IDENTITY
+  BUSINESS
+  INSTITUTION
+  CAMPUS_CLUB
+  MENTOR
+  ORG_REPRESENTATIVE
+}
+
+enum StartupStage {
+  IDEA
+  VALIDATION
+  PRE_SEED
+  SEED
+  EARLY
+  GROWTH
+  ESTABLISHED
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum InstitutionType {
+  SCHOOL
+  COLLEGE
+  POLYTECHNIC
+  UNIVERSITY
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  MORE_INFO_REQUIRED
+}
+
+enum MentorshipStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  SCHEDULED
+  COMPLETED
+  WITHDRAWN
+}
+
+enum RegistrationStatus {
+  REGISTERED
+  WAITLISTED
+  APPROVED
+  CANCELLED
+}
+
+enum NominationStatus {
+  DRAFT
+  SUBMITTED
+  ELIGIBILITY_CHECK
+  UNDER_REVIEW
+  SHORTLISTED
+  FINALIST
+  WINNER
+  NOT_SELECTED
+  WITHDRAWN
+}
+
+enum Visibility {
+  PUBLIC
+  MEMBERS
+  PRIVATE
+}
+
+enum PublishStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  UNPUBLISHED
+}
+
+// ───────────── Geography (seeded: 8 divisions, 64 districts, ~495 upazilas)
+model Division {
+  id        String     @id
+  name      String     @unique
+  nameBn    String
+  districts District[]
+}
+
+model District {
+  id         String    @id
+  name       String    @unique
+  nameBn     String
+  divisionId String
+  division   Division  @relation(fields: [divisionId], references: [id])
+  upazilas   Upazila[]
+
+  @@index([divisionId])
+}
+
+model Upazila {
+  id         String   @id
+  name       String
+  nameBn     String
+  districtId String
+  district   District @relation(fields: [districtId], references: [id])
+
+  @@unique([districtId, name])
+}
+
+// ───────────── Identity, roles & permissions
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  emailVerifiedAt DateTime?
+  passwordHash    String
+  dateOfBirth     DateTime
+  isMinor         Boolean   @default(false) // derived at signup; drives privacy-by-default
+  guardianEmail   String?
+  guardianConsentAt DateTime?
+  status          String    @default("ACTIVE") // ACTIVE | SUSPENDED
+  locale          String    @default("en")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  roles           UserRole[]
+  profile         UserProfile?
+  founderProfile  FounderProfile?
+  mentorProfile   MentorProfile?
+  sentConnections Connection[] @relation("ConnRequester")
+  gotConnections  Connection[] @relation("ConnAddressee")
+  following       Follow[]     @relation("Follower")
+  followers       Follow[]     @relation("Followee")
+  clubMemberships ClubMembership[]
+  eventRegs       EventRegistration[]
+  notifications   Notification[]
+  savedOpps       SavedOpportunity[]
+  auditEntries    AuditLog[]
+}
+
+model Permission {
+  key   String           @id // e.g. "business.verify"
+  label String
+  roles RolePermission[]
+}
+
+model RolePermission {
+  role          RoleKey
+  permissionKey String
+  permission    Permission @relation(fields: [permissionKey], references: [key])
+
+  @@id([role, permissionKey])
+}
+
+model UserRole {
+  id        String   @id @default(cuid())
+  userId    String
+  role      RoleKey
+  scopeType String? // e.g. "DISTRICT", "DIVISION", "CLUB"
+  scopeId   String?
+  grantedBy String?
+  grantedAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, role, scopeType, scopeId])
+  @@index([role])
+}
+
+model UserProfile {
+  userId          String     @id
+  user            User       @relation(fields: [userId], references: [id])
+  fullName        String
+  headline        String?
+  bio             String?
+  avatarId        String?
+  coverId         String?
+  districtId      String?
+  upazilaId       String?
+  languages       String[]
+  website         String?
+  linkedin        String?
+  facebook        String?
+  visibility      Visibility @default(PUBLIC)
+  showContact     Boolean    @default(false)
+  showEducation   Boolean    @default(true)
+  showBusinesses  Boolean    @default(true)
+  connectionPolicy String    @default("VERIFIED") // EVERYONE | VERIFIED | NONE
+  educations      Education[]
+  skills          UserSkill[]
+
+  @@index([districtId])
+}
+
+model Education {
+  id            String      @id @default(cuid())
+  profileId     String
+  profile       UserProfile @relation(fields: [profileId], references: [userId])
+  institutionId String?
+  degree        String
+  startYear     Int?
+  endYear       Int?
+}
+
+model Skill {
+  id    String      @id @default(cuid())
+  name  String      @unique
+  users UserSkill[]
+}
+
+model UserSkill {
+  profileId String
+  skillId   String
+  profile   UserProfile @relation(fields: [profileId], references: [userId])
+  skill     Skill       @relation(fields: [skillId], references: [id])
+
+  @@id([profileId, skillId])
+}
+
+// ───────────── Founders & businesses (many-to-many)
+model FounderProfile {
+  userId               String   @id
+  user                 User     @relation(fields: [userId], references: [id])
+  slug                 String   @unique
+  founderType          String
+  interests            String[]
+  openToCofounder      Boolean  @default(false)
+  mentorshipInterests  String[]
+  verification         VerificationStatus @default(NOT_SUBMITTED)
+  businesses           BusinessFounder[]
+}
+
+model BusinessCategory {
+  id         String     @id @default(cuid())
+  name       String     @unique
+  sortOrder  Int        @default(0)
+  active     Boolean    @default(true)
+  businesses Business[]
+}
+
+model Business {
+  id            String             @id @default(cuid())
+  slug          String             @unique
+  name          String
+  tagline       String
+  description   String
+  categoryId    String
+  category      BusinessCategory   @relation(fields: [categoryId], references: [id])
+  industry      String?
+  model         String
+  stage         StartupStage
+  districtId    String
+  foundedYear   Int
+  website       String?
+  targetMarket  String?
+  products      String[]
+  achievements  String[]
+  logoId        String?
+  coverId       String?
+  contactPreference String @default("PLATFORM_ONLY")
+  verification  VerificationStatus @default(PENDING)
+  featured      Boolean            @default(false)
+  investorVisible Boolean          @default(false)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  deletedAt     DateTime?
+  founders      BusinessFounder[]
+  team          BusinessTeamMember[]
+  socialLinks   BusinessSocialLink[]
+  verifications BusinessVerification[]
+  nominations   AwardNomination[]
+
+  @@index([categoryId, stage, districtId])
+  @@index([verification])
+}
+
+model BusinessFounder {
+  businessId String
+  founderId  String
+  role       String  @default("Founder") // Founder | Co-founder
+  canEdit    Boolean @default(true)
+  business   Business       @relation(fields: [businessId], references: [id])
+  founder    FounderProfile @relation(fields: [founderId], references: [userId])
+
+  @@id([businessId, founderId])
+}
+
+model BusinessTeamMember {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+  name       String
+  role       String
+  userId     String?
+}
+
+model BusinessSocialLink {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+  platform   String
+  url        String
+}
+
+model BusinessVerification {
+  id         String             @id @default(cuid())
+  businessId String
+  business   Business           @relation(fields: [businessId], references: [id])
+  status     VerificationStatus
+  reviewerId String?
+  note       String?
+  createdAt  DateTime           @default(now())
+}
+
+model VerificationRequest {
+  id          String             @id @default(cuid())
+  type        VerificationType
+  subjectId   String
+  status      VerificationStatus @default(PENDING)
+  documentIds String[]
+  reviewerId  String?
+  decidedAt   DateTime?
+  note        String?
+  createdAt   DateTime           @default(now())
+
+  @@index([type, status])
+}
+
+// ───────────── Networking
+model Connection {
+  id          String           @id @default(cuid())
+  requesterId String
+  addresseeId String
+  status      ConnectionStatus @default(PENDING)
+  note        String?
+  createdAt   DateTime         @default(now())
+  respondedAt DateTime?
+  requester   User @relation("ConnRequester", fields: [requesterId], references: [id])
+  addressee   User @relation("ConnAddressee", fields: [addresseeId], references: [id])
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+}
+
+model Follow {
+  followerId String
+  followeeId String
+  createdAt  DateTime @default(now())
+  follower   User     @relation("Follower", fields: [followerId], references: [id])
+  followee   User     @relation("Followee", fields: [followeeId], references: [id])
+
+  @@id([followerId, followeeId])
+}
+
+model CollaborationRequest {
+  id          String   @id @default(cuid())
+  fromId      String
+  toId        String
+  kind        String
+  message     String
+  status      ConnectionStatus @default(PENDING)
+  createdAt   DateTime @default(now())
+
+  @@index([toId, status])
+}
+
+model UserBlock {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+}
+
+// ───────────── Campus network
+model Institution {
+  id         String          @id @default(cuid())
+  slug       String          @unique
+  name       String
+  type       InstitutionType
+  districtId String
+  website    String?
+  verification VerificationStatus @default(PENDING)
+  clubs      CampusClub[]
+
+  @@index([districtId, type])
+}
+
+model CampusClub {
+  id            String       @id @default(cuid())
+  slug          String       @unique
+  name          String
+  institutionId String
+  institution   Institution  @relation(fields: [institutionId], references: [id])
+  foundedYear   Int
+  status        String       @default("ACTIVE")
+  memberships   ClubMembership[]
+  executives    ClubExecutive[]
+  advisors      FacultyAdvisor[]
+  markets       StartupMarket[]
+}
+
+model ClubMembership {
+  clubId   String
+  userId   String
+  status   String   @default("PENDING") // PENDING | ACTIVE | ALUMNI
+  joinedAt DateTime @default(now())
+  club     CampusClub @relation(fields: [clubId], references: [id])
+  user     User       @relation(fields: [userId], references: [id])
+
+  @@id([clubId, userId])
+}
+
+model ClubExecutive {
+  id       String     @id @default(cuid())
+  clubId   String
+  club     CampusClub @relation(fields: [clubId], references: [id])
+  userId   String
+  position String     // President | VP | General Secretary | ...
+  term     String
+}
+
+model FacultyAdvisor {
+  id         String     @id @default(cuid())
+  clubId     String
+  club       CampusClub @relation(fields: [clubId], references: [id])
+  userId     String
+  department String?
+}
+
+model CampusApplication {
+  id               String            @id @default(cuid())
+  institutionName  String
+  institutionType  InstitutionType
+  districtId       String
+  proposedClubName String
+  organiserName    String
+  advisorName      String
+  motivation       String
+  activities       String
+  documentIds      String[]
+  minorsInvolved   Boolean           @default(false)
+  institutionalApprovalConfirmed Boolean @default(false)
+  safeguardingLead String?
+  status           ApplicationStatus @default(SUBMITTED)
+  reviewerId       String?
+  createdAt        DateTime          @default(now())
+
+  @@index([status, districtId])
+}
+
+model RegionalRepresentative {
+  id        String  @id @default(cuid())
+  userId    String
+  level     String  // DISTRICT | DIVISION
+  areaId    String
+  active    Boolean @default(true)
+}
+
+model StartupMarket {
+  id           String     @id @default(cuid())
+  clubId       String
+  club         CampusClub @relation(fields: [clubId], references: [id])
+  date         DateTime
+  venue        String
+  stalls       Int
+  participants StartupMarketParticipant[]
+}
+
+model StartupMarketParticipant {
+  id        String        @id @default(cuid())
+  marketId  String
+  market    StartupMarket @relation(fields: [marketId], references: [id])
+  userId    String
+  venture   String
+  product   String
+  status    String        @default("APPLIED") // APPLIED | APPROVED | REJECTED
+  salesBDT  Int?
+  isWinner  Boolean       @default(false)
+}
+
+// ───────────── Mentorship
+model MentorProfile {
+  userId          String         @id
+  user            User           @relation(fields: [userId], references: [id])
+  slug            String         @unique
+  title           String
+  organisation    String
+  expertise       String[]
+  industries      String[]
+  years           Int
+  topics          String[]
+  preferredStages StartupStage[]
+  availability    String         @default("OPEN") // OPEN | LIMITED | PAUSED
+  verification    VerificationStatus @default(PENDING)
+  requests        MentorshipRequest[]
+}
+
+model MentorshipRequest {
+  id        String           @id @default(cuid())
+  mentorId  String
+  mentor    MentorProfile    @relation(fields: [mentorId], references: [userId])
+  menteeId  String
+  topic     String
+  message   String
+  status    MentorshipStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+  sessions  MentorshipSession[]
+
+  @@index([mentorId, status])
+}
+
+model MentorshipSession {
+  id        String            @id @default(cuid())
+  requestId String
+  request   MentorshipRequest @relation(fields: [requestId], references: [id])
+  startsAt  DateTime
+  completed Boolean           @default(false)
+  feedback  String?
+  rating    Int?
+}
+
+// ───────────── Events
+model Event {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  title        String
+  type         String
+  startsAt     DateTime
+  endsAt       DateTime?
+  venue        String
+  districtId   String?
+  mode         String
+  organiser    String
+  capacity     Int
+  deadline     DateTime
+  summary      String
+  eligibility  String
+  teamRegistration Boolean @default(false)
+  feeBDT       Int      @default(0)
+  status       PublishStatus @default(DRAFT)
+  speakers     EventSpeaker[]
+  registrations EventRegistration[]
+
+  @@index([startsAt, type])
+}
+
+model EventSpeaker {
+  id      String @id @default(cuid())
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id])
+  name    String
+  role    String
+}
+
+model EventRegistration {
+  id        String             @id @default(cuid())
+  eventId   String
+  userId    String
+  teamName  String?
+  status    RegistrationStatus @default(REGISTERED)
+  guardianConsent Boolean      @default(false)
+  ticketCode String            @unique @default(cuid())
+  createdAt DateTime           @default(now())
+  event     Event              @relation(fields: [eventId], references: [id])
+  user      User               @relation(fields: [userId], references: [id])
+  attendance EventAttendance?
+
+  @@unique([eventId, userId])
+}
+
+model EventAttendance {
+  registrationId String            @id
+  registration   EventRegistration @relation(fields: [registrationId], references: [id])
+  checkedInAt    DateTime          @default(now())
+  checkedInBy    String
+}
+
+// ───────────── Awards
+model AwardEdition {
+  id         String          @id @default(cuid())
+  year       Int             @unique
+  name       String
+  status     String
+  categories AwardCategory[]
+}
+
+model AwardCategory {
+  id          String        @id @default(cuid())
+  editionId   String
+  edition     AwardEdition  @relation(fields: [editionId], references: [id])
+  name        String
+  description String
+  criteria    Json          // [{ key, label, weight }]
+  nominations AwardNomination[]
+}
+
+model AwardNomination {
+  id          String           @id @default(cuid())
+  categoryId  String
+  category    AwardCategory    @relation(fields: [categoryId], references: [id])
+  businessId  String
+  business    Business         @relation(fields: [businessId], references: [id])
+  nominatorId String
+  statement   String
+  coiDeclared Boolean          @default(false)
+  status      NominationStatus @default(SUBMITTED)
+  createdAt   DateTime         @default(now())
+  documents   AwardDocument[]
+  assignments JuryAssignment[]
+  winner      AwardWinner?
+
+  @@unique([categoryId, businessId])
+}
+
+model AwardDocument {
+  id           String          @id @default(cuid())
+  nominationId String
+  nomination   AwardNomination @relation(fields: [nominationId], references: [id])
+  mediaId      String
+}
+
+model JuryMember {
+  id          String           @id @default(cuid())
+  userId      String           @unique
+  expertise   String
+  assignments JuryAssignment[]
+}
+
+model JuryAssignment {
+  id           String          @id @default(cuid())
+  juryId       String
+  jury         JuryMember      @relation(fields: [juryId], references: [id])
+  nominationId String
+  nomination   AwardNomination @relation(fields: [nominationId], references: [id])
+  coiStatement String?
+  recused      Boolean         @default(false)
+  evaluation   JuryEvaluation?
+
+  @@unique([juryId, nominationId])
+}
+
+/// Immutable once submittedAt is set; corrections are new rows referencing the original, with reason + approver.
+model JuryEvaluation {
+  assignmentId String         @id
+  assignment   JuryAssignment @relation(fields: [assignmentId], references: [id])
+  scores       Json
+  comment      String?
+  submittedAt  DateTime?
+  supersedesId String?
+  correctionReason String?
+}
+
+model AwardWinner {
+  nominationId String          @id
+  nomination   AwardNomination @relation(fields: [nominationId], references: [id])
+  rank         Int
+  publishedAt  DateTime?
+}
+
+// ───────────── Opportunities, learning, content
+model Opportunity {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  title       String
+  organisation String
+  type        String
+  description String
+  eligibility String
+  deadline    DateTime
+  location    String
+  amountBDT   Int?
+  applyUrl    String?
+  documents   String[]
+  status      PublishStatus @default(DRAFT)
+  saved       SavedOpportunity[]
+
+  @@index([type, deadline])
+}
+
+model SavedOpportunity {
+  userId        String
+  opportunityId String
+  appStatus     String?
+  user          User        @relation(fields: [userId], references: [id])
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id])
+
+  @@id([userId, opportunityId])
+}
+
+model LearningResource {
+  id      String        @id @default(cuid())
+  slug    String        @unique
+  title   String
+  titleBn String?
+  topic   String
+  format  String
+  minutes Int
+  level   String
+  body    String
+  status  PublishStatus @default(DRAFT)
+}
+
+model Course {
+  id          String             @id @default(cuid())
+  resourceId  String             @unique
+  lessons     Json
+  enrollments CourseEnrollment[]
+}
+
+model CourseEnrollment {
+  courseId  String
+  userId    String
+  completed String[]
+  course    Course   @relation(fields: [courseId], references: [id])
+
+  @@id([courseId, userId])
+}
+
+model FounderStory {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  title       String
+  category    String
+  authorName  String
+  body        String
+  founderId   String?
+  businessId  String?
+  status      PublishStatus @default(DRAFT)
+  submittedBy String?       // community submissions are moderated first
+  seoTitle    String?
+  seoDescription String?
+  publishedAt DateTime?
+}
+
+model Article {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  title       String
+  category    String
+  body        String
+  status      PublishStatus @default(DRAFT)
+  publishedAt DateTime?
+}
+
+// ───────────── Platform
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  kind      String
+  title     String
+  body      String
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+}
+
+model UserReport {
+  id         String   @id @default(cuid())
+  reporterId String
+  subjectType String
+  subjectId  String
+  reason     String
+  detail     String?
+  status     String   @default("OPEN") // OPEN | DISMISSED | ACTIONED
+  safeguarding Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([status, safeguarding])
+}
+
+model MediaAsset {
+  id         String   @id @default(cuid())
+  ownerId    String
+  key        String   @unique // object storage key (R2/S3)
+  mime       String
+  bytes      Int
+  isPrivate  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}
+
+/// Append-only. No UPDATE/DELETE grants for the application role.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  actor     User     @relation(fields: [actorId], references: [id])
+  action    String
+  targetType String
+  targetId  String
+  meta      Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedBy String
+  updatedAt DateTime @updatedAt
+}
